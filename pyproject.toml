@@ -19,12 +19,14 @@ classifiers = [
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
     "Topic :: Software Development :: Code Generators",
     "Topic :: Database",
 ]
 dependencies = [
-    "mcp[cli]>=1.0.0,<2.0.0",
-    "pydantic>=2.0.0,<3.0.0",
+    "mcp[cli]>=2.0.0,<3.0.0",
+    "pydantic>=2.12.0,<3.0.0",
     "pydantic-settings>=2.0.0",
     "azure-identity>=1.15.0",
     "azure-core>=1.30.0",
@@ -58,14 +60,7 @@ dev = [
 
 [dependency-groups]
 dev = [
-    "pytest>=8.0.0",
-    "pytest-asyncio>=0.23.0",
-    "pytest-cov>=5.0.0",
-    "pytest-mock>=3.12.0",
-    "ruff>=0.4.0",
-    "mypy>=1.10.0",
-    "types-pyyaml>=6.0.12",
-    "pip-audit>=2.7.0",
+    "powerbi-orchestrator-mcp[dev]",
 ]
 
 [project.scripts]
