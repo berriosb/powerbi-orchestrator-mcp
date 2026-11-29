@@ -259,6 +259,7 @@ __all__ = [
     "current_identity",
     "effective_principal",
     "readonly_mode",
+    "require_capability_scope",
     "required_scope_for_tool",
     "requires_scope",
 ]

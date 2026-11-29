@@ -23,17 +23,19 @@ Design reference: `specs/architecture/07-http-transport.md`.
 from __future__ import annotations
 
 import argparse
+import asyncio
 import contextvars
 import json
 import os
 import sys
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Literal
+from typing import Any, Literal
 
 import jwt
 from jwt import PyJWKClient
 from jwt.exceptions import PyJWTError
+from mcp.server.auth.middleware.auth_context import auth_context_var, get_access_token
 from mcp.server.auth.middleware.bearer_auth import AuthenticatedUser
 from mcp.server.auth.provider import AccessToken
 from starlette.types import ASGIApp, Receive, Scope, Send
@@ -119,27 +121,40 @@ def build_authenticated_user(token: str, claims: dict[str, object]) -> Authentic
 def current_request_claims() -> dict[str, object] | None:
     """Claims of the caller of the *current* MCP request, if any.
 
-    The MCP server dispatches tool calls from the session task, so the
-    contextvar written by the HTTP middleware while handling the HTTP
-    request is not visible from there. The SDK does attach the
-    originating Starlette request to the message metadata, and the
-    middleware stores the authenticated user in that request's ASGI
-    scope — so the per-call claims are read back from there.
+    In MCP SDK v2, per-request authentication is carried through the SDK's
+    ``auth_context_var`` (populated by ``EntraAuthMiddleware`` and reinforced
+    per MCP message by ``bind_request_auth_middleware``). Reading via
+    ``get_access_token()`` returns the exact claims of the caller for the
+    request being served in both 2025-era stateful sessions and 2026-07-28
+    stateless requests.
     """
-    try:
-        from mcp.server.lowlevel.server import request_ctx
-    except ImportError:  # pragma: no cover - the SDK always ships it
-        return None
-    ctx = request_ctx.get(None)
-    request = getattr(ctx, "request", None)
-    scope = getattr(request, "scope", None)
-    if not isinstance(scope, dict):
-        return None
-    user = scope.get("user")
-    claims = getattr(getattr(user, "access_token", None), "claims", None)
+    token = get_access_token()
+    claims = getattr(token, "claims", None)
     if isinstance(claims, dict):
         return dict(claims)
     return None
+
+
+async def bind_request_auth_middleware(
+    ctx: Any,
+    call_next: Callable[[Any], Any],
+) -> Any:
+    """MCP v2 ServerMiddleware binding ``scope['user']`` to ``auth_context_var``.
+
+    Ensures every dispatched MCP request observes the exact authenticated
+    principal from its originating HTTP request scope (never a stale session
+    opener), regardless of ASGI wrapper ordering.
+    """
+    request = getattr(ctx, "request", None)
+    scope = getattr(request, "scope", None)
+    user = scope.get("user") if isinstance(scope, dict) else None
+    if isinstance(user, AuthenticatedUser):
+        token = auth_context_var.set(user)
+        try:
+            return await call_next(ctx)
+        finally:
+            auth_context_var.reset(token)
+    return await call_next(ctx)
 
 
 def current_caller_claims() -> dict[str, object] | None:
@@ -358,6 +373,18 @@ def parse_transport_args(
         help="URL path for the MCP endpoint (default /mcp).",
     )
     parser.add_argument(
+        "--start",
+        action="store_true",
+        default=False,
+        help="Start the MCP server (accepted for CLI/Docker entrypoint compatibility).",
+    )
+    parser.add_argument(
+        "--readonly",
+        action="store_true",
+        default=False,
+        help="Refuse every state-changing tool regardless of caller scopes.",
+    )
+    parser.add_argument(
         "--http-allowed-host",
         action="append",
         default=None,
@@ -419,10 +446,8 @@ def auth_middleware_factory(
 ) -> Callable[[str | None], dict[str, object]]:
     """Build an HTTP middleware that validates Entra ID tokens.
 
-    Returns a callable suitable for FastMCP's `add_middleware` (the
-    exact signature depends on the `mcp` version; this returns the
-    validation function plus a helper to format 401/403 responses
-    that the middleware adapter can call).
+    Returns a validation callable suitable for ``EntraAuthMiddleware`` wrapping
+    ``MCPServer.streamable_http_app()``.
 
     Kept as a factory so unit tests can inject a mock `jwks_client`.
     """
@@ -467,14 +492,16 @@ class EntraAuthMiddleware:
             headers = dict(scope.get("headers", []))
             auth_header = headers.get(b"authorization", b"").decode("latin1")
             try:
-                claims = self.validate_fn(auth_header)
-                set_current_user(claims)
+                # Offload token verification so synchronous PyJWKClient JWKS
+                # refreshes never block the ASGI event loop.
+                claims = await asyncio.to_thread(self.validate_fn, auth_header)
+                user = build_authenticated_user(_extract_bearer(auth_header), claims)
                 scope["entra_claims"] = claims
                 # Bind the session to this credential. The SDK compares the
                 # caller of every later request against the principal that
                 # created the session and answers 404 on a mismatch; that
                 # check only works when `scope["user"]` is populated.
-                scope["user"] = build_authenticated_user(_extract_bearer(auth_header), claims)
+                scope["user"] = user
             except AuthError as exc:
                 resp_headers = [(b"content-type", b"application/json")]
                 if exc.www_authenticate:
@@ -496,6 +523,15 @@ class EntraAuthMiddleware:
                     }
                 )
                 return
+
+            user_ctx_token = _current_user_var.set(claims)
+            auth_ctx_token = auth_context_var.set(user)
+            try:
+                await self.app(scope, receive, send)
+            finally:
+                auth_context_var.reset(auth_ctx_token)
+                _current_user_var.reset(user_ctx_token)
+            return
         await self.app(scope, receive, send)
 
 
@@ -505,6 +541,7 @@ __all__ = [
     "HttpConfig",
     "Transport",
     "auth_middleware_factory",
+    "bind_request_auth_middleware",
     "build_authenticated_user",
     "current_caller_claims",
     "current_request_claims",
