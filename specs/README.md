@@ -2,20 +2,20 @@
 
 > Specs modulares por capa y por tool. Cada spec es un entregable implementable.
 >
-> **Última actualización:** 2026-10-06 (specs v0.4, release v1.11.0)
+> **Última actualización:** 2026-11-28 (38 tools, MCP Python SDK v2)
 
 > Las casillas de esta lista indican que existe la spec y su estado de
-> implementación en el servidor FastMCP. Para estado detallado consultar
+> implementación en el servidor `MCPServer` (SDK v2). Para estado detallado consultar
 > [`docs/status-vs-specs.md`](../docs/status-vs-specs.md).
 
 ---
 
 ## Cómo leer este repo de specs
 
-- **[`SPEC.md`](../SPEC.md)** — visión + arquitectura 6 capas + stack + catálogo completo (31 tools).
+- **[`SPEC.md`](../SPEC.md)** — visión + arquitectura 6 capas + stack + catálogo base.
 - **[`docs/architecture.md`](../docs/architecture.md)** — arquitectura detallada con diagramas.
 - **Specs por capa (`0X-*.md`)** — cómo se implementa cada capa del servidor.
-- **Specs por tool (`tools/*.md`)** — herramientas individuales de alto nivel.
+- **Specs por tool (`tools/*.md`)** — herramientas individuales de alto nivel (cobertura 1-a-1 para cada módulo en `src/powerbi_orchestrator_mcp/tools/`).
 - **Specs por workflow (`workflows/*.md`)** — flujos end-to-end compuestos.
 - **Specs de release / CI / QA (`release/`, `ci/`, `qa/`)** — proceso de publicación, política de PyPI, estrategia de tests E2E.
 - **[`docs/MVP-STATUS.md`](../docs/MVP-STATUS.md)** — qué está implementado vs qué es spec.
@@ -29,94 +29,81 @@
 - [x] `02-cloud-fabric.md` — Capa 3: REST Fabric, auth, deploy, refresh, RLS, git integration, **cloud audit log (§5)**, **concurrency limits + rate limiting (§6)**.
 - [x] `03-validation.md` — Capa 4: BPA, DAX linter, regression runner, accessibility, pre-deploy gate.
 - [x] `04-viz-ux.md` — Capa 5: visual registry, suggester, layout, theme, storytelling.
-- [x] `05-engines-adapters.md` — Cómo se delega a `powerbi-modeling-mcp`, `superbi-mcp`, `te`, `dscmd`, `pbip-validator`, **integración `pbip-validator` (§10)**, **matriz `connect_target` (§11)**.
-- [x] [`architecture/07-http-transport.md`](./architecture/07-http-transport.md) — **Capa 0 (transport)**: Streamable HTTP + Entra ID OAuth, scopes, audience validation, threat model, migration strategy (stdio default, HTTP opt-in vía `--transport http`). Capa nueva — habilita deployments remotos (creado 2026-09-24, post-v1.9.1).
+- [x] `05-engines-adapters.md` — Cómo se delega a `powerbi-modeling-mcp`, `superbi-mcp`, `te`, **matriz `connect_target` (§11)**.
+- [x] [`architecture/07-http-transport.md`](./architecture/07-http-transport.md) — **Capa 0 (transport)**: Streamable HTTP + Entra ID OAuth, scopes, audience validation, threat model, migration strategy (stdio default, HTTP opt-in vía `--transport http`).
 
 ## Specs cross-cutting
 
-- [x] `06-engine-error-contracts.md` — Jerarquía de errores, timeouts y exit codes canónicos para todos los subprocess engines (creado 2026-08-26, pre-Semana 2).
-- [x] [`../tests/fixtures/README.md`](../tests/fixtures/README.md) — Especificación del fixture PBIP load-bearing (4 tablas, ~15 medidas, 4 visuales, RLS) usado por todos los tests e2e (creado 2026-08-26, pre-Semana 4).
-- [x] [`release/supersede-policy.md`](./release/supersede-policy.md) — Política de supersede / yank en PyPI: cuándo un release nuevo invalida al anterior, decision tree para `pip install` (creado 2026-09-24, post-v1.9.1).
-- [x] [`ci/publish-workflow.md`](./ci/publish-workflow.md) — Diseño del workflow `publish.yml` de GitHub Actions: triggers (tag push + manual), gate de TestPyPI, environments protegidos, OIDC vs API token (creado 2026-09-24, post-v1.9.1).
-- [x] [`qa/e2e-testing-strategy.md`](./qa/e2e-testing-strategy.md) — Estrategia para tests con engines reales (`te`, `dscmd`, `pbip-validator`): binaries pinned por SHA256, nightly vs on-PR, escenarios por tool, CI matrix (creado 2026-09-24, post-v1.9.1).
+- [x] `06-engine-error-contracts.md` — Jerarquía de errores, timeouts y exit codes canónicos para todos los subprocess engines.
+- [x] [`../tests/fixtures/README.md`](../tests/fixtures/README.md) — Especificación del fixture PBIP load-bearing usado por los tests e2e.
+- [x] [`release/supersede-policy.md`](./release/supersede-policy.md) — Política de supersede / yank en PyPI.
+- [x] [`ci/publish-workflow.md`](./ci/publish-workflow.md) — Diseño del workflow `publish.yml` de GitHub Actions (PyPI OIDC / fallback token + GHCR).
+- [x] [`qa/e2e-testing-strategy.md`](./qa/e2e-testing-strategy.md) — Estrategia para tests con engines reales (`te` + Docker E2E).
 
 ## Specs por tool (MVP ambicioso)
 
 - [x] `tools/safe-rename.md` — Tool estrella: rename cross-engine (model + DAX + M + report bindings) con rollback.
 - [x] `tools/audit-model-and-report.md` — Auditoría integral: BPA + WCAG + lint + star-schema + naming.
 - [x] `tools/deploy-to-workspace.md` — Publish PBIP a Fabric workspace con refresh + RLS + labels.
-- [x] `tools/generate-data-dictionary.md` — Data dictionary Markdown/HTML con diagrama Mermaid + coverage score (creado 2026-08-26).
+- [x] `tools/generate-data-dictionary.md` — Data dictionary Markdown/HTML con diagrama Mermaid + coverage score.
+- [x] `tools/run-refresh.md` — Refresh de datasets/semantic models con polling y `RefreshDoctor`.
+- [x] `tools/run-dax-regression.md` — Regresión DAX contra baseline golden con tolerancia numérica.
+- [x] `tools/diff-models.md` — Comparación estructural y detección de cambios breaking entre PBIPs.
+- [x] `tools/pre-deploy-check.md` — Quality gate fail-closed (`strict`, `standard`, `lenient`).
+- [x] `tools/apply-theme-and-accessibility-rules.md` — Paletas colorblind-safe, backfill de alt text y re-auditoría WCAG.
 
 ### Tools de refactoring del modelo (v1.21)
 
-- [x] `tools/simplify-dax-measure.md` — Reescribe una expresión DAX en su forma equivalente y corta, y dice qué reescrituras la produjeron (creado 2026-10-20).
-- [x] `tools/abstract-measures.md` — Encuentra la lógica escrita más de una vez entre medidas y dice dónde difieren (creado 2026-10-20).
-- [x] `tools/abbreviate-names.md` — Propone nombres más cortos para las medidas y columnas que se han hecho demasiado largos (creado 2026-10-20).
+- [x] `tools/simplify-dax-measure.md` — Reescribe una expresión DAX en su forma equivalente y corta.
+- [x] `tools/abstract-measures.md` — Encuentra lógica duplicada entre medidas.
+- [x] `tools/abbreviate-names.md` — Propone nombres más cortos para medidas y columnas largas.
 
-### Tools MVP v1 documentadas en specs por capa (no en `specs/tools/`)
-
-Estas tools están completamente especificadas dentro del spec de la capa
-correspondiente, en su sección dedicada. No se duplican como archivos
-separados en `specs/tools/` para evitar drift entre copias:
+### Tools MVP de orquestación en `01-orchestrator.md`
 
 - [x] `connect_target` → [`01-orchestrator.md` §3.1](./01-orchestrator.md)
 - [x] `plan_change` → [`01-orchestrator.md` §3.2](./01-orchestrator.md)
 - [x] `apply_plan` → [`01-orchestrator.md` §3.3](./01-orchestrator.md)
-- [x] `run_refresh` → [`02-cloud-fabric.md` §3](./02-cloud-fabric.md)
-- [x] `run_dax_regression` → [`03-validation.md` §5](./03-validation.md) (input/output schema YAML completo).
-- [x] `diff_models` → [`03-validation.md` §2.4](./03-validation.md) (Pydantic models + reglas de breaking).
-- [x] `pre_deploy_check` → [`03-validation.md` §4](./03-validation.md) (input/output schema + profiles).
-- [x] `apply_theme_and_accessibility_rules` → [`04-viz-ux.md` §3](./04-viz-ux.md) (theme.json + WCAG rules).
-
-**Decisión arquitectónica (post-audit 2026-08-26):** un tool MVP v1 puede
-tener su spec dedicado en `specs/tools/` (si su lógica es ortogonal a una
-capa única) o vivir dentro del spec de la capa que lo implementa (si es
-parte del dominio de esa capa). Esto evita proliferación de archivos y
-duplicación de schemas.
 
 ## Specs por workflow
 
 - [x] `workflows/01-from-csv-to-published-report.md` — De cero a reporte publicado con RLS en un prompt.
-- [x] `workflows/02-refactor-to-calc-groups.md` — Refactor medidas → calc group con reconciliación de totales. **No MVP** (depende de `refactor_to_calculation_groups` v2).
+- [x] `workflows/02-refactor-to-calc-groups.md` — Refactor medidas → calc group con reconciliación de totales.
 
-## Specs por tool (v1.1, v2, v3 y extensiones)
+## Specs por tool (v1.1, v2, v3, extensiones y KPIs/entrega)
 
-Todas las herramientas de los roadmaps posteriores al MVP están implementadas y operativas en el servidor:
+### v1.1
+- [x] [`tools/add-measure-with-validation.md`](./tools/add-measure-with-validation.md)
+- [x] [`tools/create-report-from-dataset.md`](./tools/create-report-from-dataset.md)
+- [x] [`tools/edit-report-visual.md`](./tools/edit-report-visual.md)
 
-### v1.1 (Semana 5)
+### v2
+- [x] [`tools/refactor-to-calculation-groups.md`](./tools/refactor-to-calculation-groups.md)
+- [x] [`tools/promote-in-pipeline.md`](./tools/promote-in-pipeline.md)
+- [x] [`tools/design-report-page-from-requirements.md`](./tools/design-report-page-from-requirements.md)
+- [x] [`tools/select-visuals-for-kpis.md`](./tools/select-visuals-for-kpis.md)
+- [x] [`tools/optimize-report-performance.md`](./tools/optimize-report-performance.md)
+- [x] [`tools/audit-report-ux-and-storytelling.md`](./tools/audit-report-ux-and-storytelling.md)
+- [x] [`tools/setup-rls-and-roles.md`](./tools/setup-rls-and-roles.md)
+- [x] [`tools/create-semantic-model-from-schema.md`](./tools/create-semantic-model-from-schema.md)
+- [x] [`tools/screenshot-report-pages.md`](./tools/screenshot-report-pages.md)
 
-- [x] [`tools/add-measure-with-validation.md`](./tools/add-measure-with-validation.md) — añade medida con lint DAX + validación runtime.
-- [x] [`tools/create-report-from-dataset.md`](./tools/create-report-from-dataset.md) — scaffold PBIR mínimo viable desde dataset.
-- [x] [`tools/edit-report-visual.md`](./tools/edit-report-visual.md) — edición determinística de visuales PBIR.
+### v3
+- [x] [`tools/commit-workspace-to-git.md`](./tools/commit-workspace-to-git.md)
+- [x] [`tools/sync-git-to-workspace.md`](./tools/sync-git-to-workspace.md)
+- [x] [`tools/set-sensitivity-labels.md`](./tools/set-sensitivity-labels.md)
 
-### v2 (Semanas 6-8)
+### Extensiones de Diagnóstico y Runtime
+- [x] [`tools/powerbi-health.md`](./tools/powerbi-health.md) — diagnóstico del servidor MCP, estado de engines, plan store SQLite y readiness.
+- [x] `execute_dax_query` — ejecución directa de DAX contra modelos semánticos en Fabric/Service con soporte para impersonación RLS.
 
-- [x] [`tools/refactor-to-calculation-groups.md`](./tools/refactor-to-calculation-groups.md) — refactor de medidas a calculation groups.
-- [x] [`tools/promote-in-pipeline.md`](./tools/promote-in-pipeline.md) — promoción entre stages de deployment pipelines con quality gate.
-- [x] [`tools/design-report-page-from-requirements.md`](./tools/design-report-page-from-requirements.md) — diseño completo de página desde brief NL.
-- [x] [`tools/select-visuals-for-kpis.md`](./tools/select-visuals-for-kpis.md) — recomendador de visuales según data shape + audiencia.
-- [x] [`tools/audit-report-ux-and-storytelling.md`](./tools/audit-report-ux-and-storytelling.md) — auditoría cualitativa de jerarquía, densidad y narrativa.
-- [x] [`tools/setup-rls-and-roles.md`](./tools/setup-rls-and-roles.md) — creación y testing de roles RLS.
-- [x] [`tools/create-semantic-model-from-schema.md`](./tools/create-semantic-model-from-schema.md) — scaffold TMDL determinista desde spec YAML/JSON.
-- [x] [`tools/screenshot-report-pages.md`](./tools/screenshot-report-pages.md) — renderizado de placeholders SVG y PNG puro (stdlib) con manifests.
-
-### v3 (Semanas 9-12)
-
-- [x] [`tools/sync-git-to-workspace.md`](./tools/sync-git-to-workspace.md) — sincronización bidireccional Git Fabric con 3-way merge.
-- [x] [`tools/set-sensitivity-labels.md`](./tools/set-sensitivity-labels.md) — Microsoft Purview sensitivity labels en lote (ADMIN scope).
-
-### Extensiones de Diagnóstico y Runtime (v1.9.0 - v1.11.0)
-
-- [x] `powerbi_health` — diagnóstico del servidor MCP, estado de engines, plan store SQLite y tamaño de audit log (v1.9.0).
-- [x] `execute_dax_query` — ejecución directa de DAX contra modelos semánticos en Fabric/Service con soporte para impersonación RLS (v1.11.0).
-
----
-
-## Cambios v0.4 (audit 2026-10-06)
-
-- ✅ Saneamiento de specs cross-cutting en `main`: incorporados `specs/architecture/07-http-transport.md`, `specs/ci/publish-workflow.md`, `specs/qa/e2e-testing-strategy.md` y `specs/release/supersede-policy.md`.
-- ✅ Catálogo consolidado: 28 herramientas MCP registradas y activas.
-- ✅ Actualización de status: todas las herramientas v1.1, v2 y v3 marcadas como completadas `[x]`.
+### KPIs operacionales y entrega verificada (v1.24+)
+- [x] [`tools/define-kpi-catalog.md`](./tools/define-kpi-catalog.md)
+- [x] [`tools/ingest-source-table.md`](./tools/ingest-source-table.md)
+- [x] [`tools/compute-process-kpis.md`](./tools/compute-process-kpis.md)
+- [x] [`tools/export-kpi-report-bundle.md`](./tools/export-kpi-report-bundle.md)
+- [x] [`tools/draft-report-summary.md`](./tools/draft-report-summary.md)
+- [x] [`tools/send-report-email.md`](./tools/send-report-email.md)
+- [x] [`tools/check-report-data-consistency.md`](./tools/check-report-data-consistency.md)
 
 ## Cambios v0.3 (audit 2026-09-24)
 

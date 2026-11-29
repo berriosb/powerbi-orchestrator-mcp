@@ -171,7 +171,7 @@ Similar — Cursor reads from `~/.cursor/mcp.json`. See [Cursor docs](https://do
 |---------|--------------|-----|
 | `powerbi-orchestrator-mcp not on PATH and not in active venv` | `pip install` didn't run or ran in a different venv than the one you're testing with | Re-run `pip install .` in the venv whose Python you're invoking. |
 | `spawning subprocess timeout` | The server hung on initialize | Run the binary manually (`powerbi-orchestrator-mcp --start` in a terminal) and see if it responds. Check for missing system libraries. |
-| `JSON-RPC parse error` | FastMCP version mismatch | Update mcp: `pip install --upgrade mcp`. We require `mcp>=1.0,<2.0`. |
+| `JSON-RPC parse error` | MCP SDK version mismatch | Update mcp: `pip install --upgrade mcp`. We require `mcp>=2.0,<3.0`. |
 | `connect_target returned a response but no engines_available` | The Pydantic schema serializes differently than expected | Check `src/orchestrator/server.py::ConnectResult` — should be a flat dict. |
 
 ---

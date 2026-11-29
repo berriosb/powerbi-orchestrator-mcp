@@ -1,8 +1,9 @@
 # MVP STATUS — powerbi-orchestrator-mcp
 
-> Estado de implementación vs specs. **Post-Sprint 14 = 31/31 tools**
-> (12 MVP + 3 v1.1 + 8 v2 + 3 v3) per SPEC §6.1+§6.2+§6.3+§7. Latest
-> release [`v1.23.1`](./releases/RELEASE-NOTES-v1.23.1.md); hardening backlog closed.
+> Estado de implementación vs specs. **38/38 tools implementadas**
+> (11 MVP + `safe_rename` template + 3 v1.1 + 9 v2 + 3 v3 + 5 extensions +
+> 7 operational KPI & reporting delivery tools) sobre **MCP Python SDK v2**.
+> Latest release [`v1.25.1`](./releases/RELEASE-NOTES-v1.25.1.md); hardening backlog closed.
 
 **Leyenda:**
 - ❌ No implementado
@@ -103,33 +104,18 @@
 - TE modeling adapter concretado: `mode='skeleton'` por defecto, `mode='subprocess'` cuando TE binario está en PATH. Wired en `create_semantic_model_from_schema` y `refactor_to_calculation_groups`.
 - Story variance analysis: comparación determinística byte-level de PNG screenshots para detectar regresiones visuales.
 
-Total: **31/31 tools implementadas**, backlog de hardening cerrado.
-
----
-
-## Sprint 13+ (post-v1.7 backlog)
-
-Sprint 13 fue ocupado por hardening sin tools nuevas (cobertura, redactado PII, elicitation rate-limit, audit log integrity).
-
-### Backlog v1.8+ (siguientes, opcional)
-- Tests E2E con binaries reales (`te`, `dscmd`, `superbi-mcp`).
-- Marketplace de page templates + plugin system para BPA rules custom.
-- Remote transport (HTTP + Entra OAuth).
-- Storytelling scoring con análisis de varianza real sobre telemetry.
-
-### Hecho en v1.9.0
-- ✅ Publicación en PyPI (`pip install powerbi-orchestrator-mcp` → https://pypi.org/project/powerbi-orchestrator-mcp/).
+Total: **38/38 tools implementadas** (incluyendo las 7 tools de KPIs operacionales y entrega verificada añadidas en v1.24.0 y el CLI headless `run-report` / ISO 7.5 de v1.25.0), backlog de hardening cerrado.
 
 ---
 
 ## Cómo verificar localmente
 
 ```bash
-pip install -e .
-python scripts/verify_mcp_server.py    # fresh-install e2e check (31 tools)
-pytest tests/                          # 665 unit + integration tests
-mypy --strict src/powerbi_orchestrator_mcp
-ruff check src/powerbi_orchestrator_mcp
+uv sync --dev
+python scripts/verify_mcp_server.py    # fresh-install e2e check (38 tools)
+pytest tests/                          # 1713+ unit + integration tests
+mypy src tests scripts
+ruff check src tests scripts
 ```
 
-Resultado esperado: 31 tools/list, los tests en verde, mypy+ruff clean, exit code 0.
+Resultado esperado: 38 tools/list, los tests en verde, mypy+ruff clean, exit code 0.

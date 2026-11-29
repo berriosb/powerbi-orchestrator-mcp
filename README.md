@@ -7,18 +7,18 @@
 > El orquestrador **delega** a motores especializados (subprocess) y
 > presenta al LLM una superficie coherente y de alto nivel.
 
-[![Tests](https://img.shields.io/badge/tests-1686%20passing-brightgreen)](./tests/)
-[![Coverage](https://img.shields.io/badge/coverage-88%25-brightgreen)](./tests/)
+[![Tests](https://img.shields.io/badge/tests-1713%2B%20passing-brightgreen)](./tests/)
+[![Coverage](https://img.shields.io/badge/coverage-89%25-brightgreen)](./tests/)
 [![Python](https://img.shields.io/badge/python-3.11%2B-blue)](./pyproject.toml)
 [![License](https://img.shields.io/badge/license-MIT-blue)](./LICENSE)
-[![MCP](https://img.shields.io/badge/MCP-stdio-purple)](https://modelcontextprotocol.io)
+[![MCP](https://img.shields.io/badge/MCP-stdio%20%2B%20Streamable%20HTTP-purple)](https://modelcontextprotocol.io)
 
-**Status:** v1.25.1 — Beta. 38 tools, 89% cobertura, enterprise hardening
+**Status:** v1.25.1 — Beta. **38 tools** (con `ToolAnnotations` MCP v2), 3 prompts de flujo, 1 resource de readiness, 89% cobertura, enterprise hardening
 (per-tool scopes, read- and write-path containment, plan ownership, full
 audit trail).
 Every state-changing tool is safe by default: `dry_run=True` on
-`deploy_to_workspace` and `run_refresh`, per-step confirmation on
-`apply_plan`, and `Tools.Write` required for mutating tools over HTTP.
+`deploy_to_workspace`, `run_refresh`, `promote_in_pipeline`, `apply_plan`, and `send_report_email`,
+per-step confirmation on `apply_plan`, and `Tools.Write` required for mutating tools over HTTP.
 Every tool also **reports what it actually did**: a check that could not
 run says so instead of returning a green result, a rollback that only
 partly succeeded is reported as partial, and a step says which engine
@@ -42,6 +42,7 @@ pip install powerbi-orchestrator-mcp
       "args": ["--start"],
       "env": {"PBI_AUTH_MODE": "interactive"}
     }
+  }
 }
 ```
 
@@ -52,7 +53,8 @@ powerbi-orchestrator-mcp --start  # runs over stdio
 python scripts/verify_mcp_server.py
 ```
 
-That's it — your LLM now sees 31 tools for Power BI / Fabric. See the
+That's it — your LLM now sees **38 tools** (plus 3 workflow prompts and the
+`powerbi://health/readiness` resource) for Power BI / Fabric. See the
 [`examples/`](./examples/) directory for 3 reproducible workflows.
 
 > **Antes de usarlo con datos de clientes**, la suite de tests no cubre nada
@@ -77,6 +79,7 @@ en un workspace real ni en disco sin una acción explícita.
 | `run_refresh` | `dry_run=True` | `dry_run=False` |
 | `apply_plan` | `dry_run=True` | `dry_run=False` (+ `confirm_each_step`) |
 | `promote_in_pipeline` | `dry_run=True` | `dry_run=False` |
+| `send_report_email` | `dry_run=True` | `dry_run=False` (+ `confirm_external_send` para dominios externos) |
 | `run_dax_regression` | no ejecuta sin dataset | pasar `workspace_id` + `dataset_id` |
 
 Además:
@@ -96,10 +99,13 @@ Además:
   ninguna configurada (en ese caso la frontera es el directorio de
   trabajo del proceso). Los directorios del sistema y de credenciales
   (`/etc`, `/run`, `~/.ssh`, `~/.config`…) se rechazan siempre.
-- **Auditoría de todo lo que muta.** Las 20 tools con efecto sobre el
-  workspace dejan registro (`success` / `failed` / `dry_run` / `partial` /
-  `rolled_back`) en un log encadenado con HMAC. Los valores guardados bajo
-  una clave que nombra un secreto se redactan enteros.
+- **Auditoría de todo lo que muta.** Las **25 tools auditadas** (todas
+  las que mutan estado + `connect_target`, `plan_change`,
+  `execute_dax_query`, `generate_data_dictionary` y
+  `screenshot_report_pages`) dejan registro (`attempted` / `success` /
+  `failed` / `dry_run` / `partial` / `rolled_back`) en un log encadenado
+  con HMAC. Los valores guardados bajo una clave que nombra un secreto se
+  redactan enteros.
 - **La auditoría dice *quién*.** Cada entrada lleva el actor en una columna
   propia: el principal ligado sobre HTTP, el usuario del sistema operativo
   que corre el proceso sobre stdio (marcado `local:`). La columna está
@@ -107,10 +113,12 @@ Además:
   romperla. No se redacta a propósito: un principal suele ser una UPN, y
   el redactor convierte los emails en hashes — que no es una atribución.
 - **Un servidor en solo-lectura.** `PBI_READONLY=1` (o `--readonly` en la
-  línea de comandos) rechaza toda tool que modifique estado, sea quien sea
-  el que llame: es una propiedad del despliegue, no del llamador. Un
-  principal con `Tools.Admin` tampoco puede saltárselo.
-- **El despliegue se reporta a sí mismo.** Al arrancar, y en
+  línea de comandos, compatible tanto en `stdio` como en `--transport http`)
+  rechaza toda tool que modifique estado, sea quien sea el que llame: es
+  una propiedad del despliegue, no del llamador. Un principal con
+  `Tools.Admin` tampoco puede saltárselo.
+- **El despliegue se reporta a sí mismo.** Al arrancar, en el resource
+  `powerbi://health/readiness`, en `/readyz` (modo HTTP) y en
   `powerbi_health`, el servidor dice si la frontera de lectura está activa,
   dónde está el root del workspace, si el transporte hace que los scopes
   signifiquen algo, si el audit log es fail-closed y si el home del
@@ -118,14 +126,14 @@ Además:
   lectura lo dice.
 - **DAX acotado.** `execute_dax_query` devuelve como máximo 1000 filas por
   defecto (techo 10 000) y marca el truncamiento.
-- **Scopes por tool** sobre transporte HTTP: cada una de las 31 tools
-  declara el scope que necesita. Las que **modifican el workspace o la
-  nube** requieren `Tools.Write`; liberar entre etapas de un pipeline y
-  aplicar sensitivity labels requieren `Tools.Admin`; `Tools.Admin`
-  concede todos los inferiores. Las que solo **producen ficheros**
-  dentro del workspace (el diccionario de datos, las capturas) siguen
-  siendo de lectura, pero su ruta de salida se valida como escritura
-  y queda dentro del workspace. Cada sesión HTTP queda ligada a la
+- **Scopes por tool** sobre transporte HTTP: cada una de las **38 tools**
+  declara el scope que necesita y sus `ToolAnnotations` MCP v2. Las que
+  **modifican el workspace o la nube** requieren `Tools.Write`; liberar
+  entre etapas de un pipeline y aplicar sensitivity labels requieren
+  `Tools.Admin`; `Tools.Admin` concede todos los inferiores.
+  `screenshot_report_pages` y `generate_data_dictionary(output_path=...)`
+  también exigen `Tools.Write` y respetan `PBI_READONLY=1`, validando su
+  ruta de salida dentro del workspace. Cada sesión HTTP queda ligada a la
   credencial que la abrió: otra credencial recibe 404.
 - **Los planes tienen dueño.** Cada plan registra la identidad que lo creó y
   solo su dueño puede leerlo, listarlo o borrarlo; conocer el `plan_id`
@@ -156,21 +164,21 @@ incluidos los controles que **no** existen.
 ## Arquitectura de 3 capas (importante)
 
 El proyecto **NO** es un wrapper sobre los MCP servers existentes. Es un
-servidor MCP propio que **consume** otros MCP servers como subprocess.
-Esto es lo que permite presentar al LLM 31 tools coherentes en lugar
-de 500 primitivas dispersas.
+servidor MCP propio (sobre **MCP Python SDK v2**) que **consume** otros MCP
+servers como subprocess. Esto es lo que permite presentar al LLM **38 tools**
+coherentes en lugar de 500 primitivas dispersas.
 
 ```
 ┌─────────────────────────────────────────────────────────────────┐
 │ Capa 1: MCP Client (Claude Desktop, VS Code, Copilot, Cursor)    │
-│         Habla JSON-RPC sobre stdio con el orquestrador.          │
-│         El LLM ve 31 tools de alto nivel.                        │
+│         Habla JSON-RPC sobre stdio o Streamable HTTP.            │
+│         El LLM ve 38 tools de alto nivel + 3 prompts + resource. │
 └────────────────────────────┬────────────────────────────────────┘
-                             │ stdio + JSON-RPC
+                             │ stdio / Streamable HTTP + JSON-RPC
 ┌────────────────────────────▼────────────────────────────────────┐
 │ Capa 2: powerbi-orchestrator-mcp (ESTE PAQUETE — Python)        │
 │         Distribuido via PyPI: pip install powerbi-orchestrator-mcp│
-│         Console script: powerbi-orchestrator-mcp                 │
+│         Console scripts: powerbi-orchestrator-mcp / -orchestrator│
 └────────────────────────────┬────────────────────────────────────┘
                              │ subprocess + JSON-RPC sobre stdio
 ┌────────────────────────────▼────────────────────────────────────┐
@@ -189,15 +197,15 @@ usa.
 **Por qué npm NO es necesario para instalar el orquestrador** (sí para
 correr operaciones reales): npm es una dependencia RUNTIME de los
 engines, no del orquestrador. El paquete `powerbi-orchestrator-mcp` se
-publica solo en PyPI.
+publica solo en PyPI (y en GHCR como imagen Docker).
 
 ---
 
 ## Qué es
 
 Un servidor [Model Context Protocol](https://modelcontextprotocol.io)
-(stdio) que expone **31 herramientas de alto nivel** para que un agente
-IA pueda trabajar end-to-end con Power BI:
+(`stdio` y `Streamable HTTP`) que expone **38 herramientas de alto nivel**
+para que un agente IA pueda trabajar end-to-end con Power BI:
 
 - Diseñar y validar modelos semánticos (TMDL/TOM).
 - Crear, editar y auditar reportes (`.pbix`, PBIP/PBIR).
@@ -205,6 +213,8 @@ IA pueda trabajar end-to-end con Power BI:
   deployment pipelines, RLS, Git integration.
 - Auditar calidad (BPA, lint DAX, accesibilidad WCAG, star-schema).
 - Diseñar visualizaciones con razonamiento de UX/storytelling.
+- Orquestar catálogos de KPIs operacionales, ingesta tabular, generación
+  Excel/PDF verificada y entrega por correo (Graph/SMTP) o CLI headless.
 
 ## Qué problema resuelve
 
@@ -306,7 +316,9 @@ Claude Code, Cursor** y cualquier cliente MCP stdio.
 
 ### 4. Probar
 
-En tu cliente MCP, el LLM ve **31 tools de alto nivel**, agrupadas por capa:
+En tu cliente MCP, el LLM ve **38 tools de alto nivel** (cada una con
+`ToolAnnotations` explícitas), **3 prompts guiados** y **1 resource de
+readiness**, agrupadas por capa:
 
 **Sesión y planificación**
 - `connect_target` — abrir sesión contra un PBIP / Fabric workspace / PBI Desktop
@@ -333,12 +345,29 @@ En tu cliente MCP, el LLM ve **31 tools de alto nivel**, agrupadas por capa:
   `commit_workspace_to_git`, `sync_git_to_workspace`, `pre_deploy_check`,
   `execute_dax_query`
 
+**KPIs operacionales y entrega verificada de reportes**
+- `define_kpi_catalog` — definir y versionar catálogos YAML de KPIs
+- `ingest_source_table` — ingestar y validar CSV/XLSX con neutralización de fórmulas y strip PII
+- `compute_process_kpis` — cálculo determinista (`Decimal`/DAX) de KPIs operacionales
+- `export_kpi_report_bundle` — generar entregables Excel (`.xlsx`) y PDF (`.pdf`) con SHA-256
+- `draft_report_summary` — redactar y verificar numéricamente resúmenes ejecutivos
+- `send_report_email` — envío auditado vía Microsoft Graph o SMTP TLS con allowlist de dominios
+- `check_report_data_consistency` — reconciliación fuente vs dataset DAX
+
 **Auditoría y calidad**
 - `audit_model_and_report`, `audit_report_ux_and_storytelling`,
   `apply_theme_and_accessibility_rules`, `run_dax_regression`
 
-**Diagnóstico**
-- `powerbi_health`
+**Diagnóstico, Prompts y Resource**
+- `powerbi_health` — salud del servidor, motores y readiness de seguridad
+- Resource `powerbi://health/readiness` — snapshot JSON de readiness del despliegue
+- Prompts: `safe_rename_workflow`, `audit_and_fix_workflow`, `deploy_with_gates_workflow`
+
+**CLI standalone / headless (`powerbi-orchestrator`)**
+- `powerbi-orchestrator run-report <job.yaml>` — ejecución programada/cron de reportes (`--live` para envío real)
+- `powerbi-orchestrator export-handoff` — entrega documental ISO 9001/14001/45001 §7.5
+- `powerbi-orchestrator audit-export [--rotate --retention-days N]` — respaldo atómico SQLite WAL y rotación del audit trail
+- `powerbi-orchestrator validate` / `inspect` / `init` / `version`
 
 Con `connect_target` + `plan_change` + `apply_plan` solos, el LLM ya puede
 hacer safe_rename, audit, deploy y regression sobre cualquier PBIP local

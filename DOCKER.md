@@ -114,9 +114,11 @@ docker run --rm -p 8000:8000 \
 ```
 
 `PBI_HTTP_ALLOWED_HOSTS` is a comma-separated list of Host header values the
-server answers to. The MCP SDK's DNS-rebinding protection is always on; it
-only allows loopback hosts by default, so a server bound to a container
-address would otherwise reject every request with 421.
+server answers to (allowed for both `http://` and `https://` origins). The MCP
+SDK's DNS-rebinding protection is always on; it only allows loopback hosts by
+default, so a server bound to a container address would otherwise reject every
+request with 421. The default `CMD ["--start"]` works cleanly with
+`PBI_TRANSPORT=http` as well as `--readonly` / `PBI_READONLY=1`.
 
 ## What's NOT in the image
 
@@ -130,10 +132,12 @@ address would otherwise reject every request with 421.
   `screenshot_report_pages` for real pixel-perfect screenshots; without
   it the tool emits SVG wireframes + JSON manifests.
 
-## Image size
+## Image size & registry
 
-Target: ~150 MB. The base is `python:3.11-slim` (~50 MB) + ~100 MB of
-Python packages (mcp, azure-identity, httpx, pydantic).
+Target: ~160 MB. The base is `python:3.13-slim` (~50 MB) + Python packages
+(`mcp>=2`, `azure-identity`, `httpx`, `pydantic`, `openpyxl`, `reportlab`).
+Tagged releases are also published to GitHub Container Registry:
+`ghcr.io/berriosb/powerbi-orchestrator-mcp:1.25.1`.
 
 To verify:
 ```bash

@@ -31,8 +31,8 @@ Report unacceptable behavior to the maintainers (see [`SECURITY.md`](./SECURITY.
 
 ### Prerequisites
 
-- **Python 3.11+** (we test on 3.11 + 3.12).
-- **Git**.
+- **Python 3.11+** (we test on 3.11, 3.12, 3.13, and 3.14).
+- **Git** and **uv** (`uv sync --dev` is the fastest way to reproduce `uv.lock`).
 - Optional: **Node.js** (for `powerbi-modeling-mcp` + `superbi-mcp`
   real-binary integration tests).
 - Optional: **Tabular Editor CLI** (`te2`) for BPA validation tests.
@@ -43,32 +43,33 @@ Report unacceptable behavior to the maintainers (see [`SECURITY.md`](./SECURITY.
 git clone https://github.com/berriosb/powerbi-orchestrator-mcp.git
 cd powerbi-orchestrator-mcp
 
-# Create a virtual environment (venv-semana1 was the original dev name;
-# use whatever your project standardizes on).
-python3.11 -m venv .venv
+# Recommended: sync exact locked dev environment with uv.
+uv sync --dev
 source .venv/bin/activate
 
-# Install in editable mode + dev tools.
+# Or via standard venv + pip:
+python3 -m venv .venv
+source .venv/bin/activate
 pip install -e ".[dev]"
 ```
 
 This installs:
-- The package + `powerbi-orchestrator-mcp` console script.
+- The package + `powerbi-orchestrator-mcp` and `powerbi-orchestrator` console scripts.
 - `pytest`, `pytest-asyncio`, `pytest-cov`, `pytest-mock`, `ruff`,
-  `mypy`, `types-pyyaml`.
+  `mypy`, `types-pyyaml`, `pip-audit`.
 
 ### Verify the install
 
 ```bash
-# Sanity check: the package imports and the tools are registered.
+# Sanity check: the package imports and all 38 tools are registered.
 python scripts/verify_mcp_server.py
 
 # Run the full test suite.
 pytest tests/
 
 # Lint + type-check.
-ruff check src/powerbi_orchestrator_mcp
-mypy --strict src/powerbi_orchestrator_mcp
+ruff check src tests scripts
+mypy src tests scripts
 ```
 
 All three commands must exit 0 before submitting a PR.
@@ -78,19 +79,20 @@ All three commands must exit 0 before submitting a PR.
 ```
 .
 ├── src/powerbi_orchestrator_mcp/
-│   ├── orchestrator/      # Capa 6 — server, planner, rollback, audit, elicitation
-│   ├── tools/             # High-level MCP tools (the 26 user-facing functions)
-│   ├── engines/           # Adapters for powerbi-modeling-mcp, superbi-mcp, te, ...
+│   ├── orchestrator/      # Capa 6 — server, server_modules/, planner, rollback, audit, elicitation, transport
+│   ├── tools/             # High-level MCP tools (38 exposed tools across modeling, reports, cloud, KPIs)
+│   ├── engines/           # Adapters for powerbi-modeling-mcp, superbi-mcp, te, python_report
 │   ├── cloud/             # Capa 3 — Fabric + Power BI Service REST client
 │   ├── validation/        # Capa 4 — BPA, DAX linter, WCAG, regression
 │   └── viz/               # Capa 5 — visual registry + suggester
 ├── tests/
-│   ├── unit/              # 823 unit tests (mocks + fakes)
-│   └── integration/       # 1 multi-module E2E test (PythonReportEngine + mocked modeling)
-├── examples/              # Reproducible workflows for end users (added in v1.9.0)
+│   ├── unit/              # 1700+ unit tests (mocks + fakes)
+│   ├── integration/       # Multi-module E2E tests (PBIP + KPI/reporting pipeline)
+│   └── e2e/               # Real-binary engine & PBIP validator tests
+├── examples/              # Reproducible workflows for end users
 ├── docs/                  # Architecture, MVP status, troubleshooting, releases/
 ├── specs/                 # Modular per-tool / per-capability specifications
-├── scripts/               # verify_mcp_server.py, future helpers
+├── scripts/               # verify_mcp_server.py, verify_docker_image.py, pilot_check.py
 └── pyproject.toml         # Build + lint + test config
 ```
 
