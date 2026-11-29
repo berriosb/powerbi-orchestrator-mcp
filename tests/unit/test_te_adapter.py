@@ -360,10 +360,19 @@ class TestRefactorDelegatesToEngine:
 
 
 class TestTabularEditorAdapterSkeleton:
-    def test_name_and_version(self) -> None:
-        a = TabularEditorAdapter()
-        assert a.name == "te"
-        assert a.version == "stub-0.1.0"
+    def test_name_and_version(self, tmp_path) -> None:
+        skeleton = TabularEditorAdapter(mode="skeleton")
+        assert skeleton.name == "te"
+        assert skeleton.version == "skeleton-0.1.0"
+
+        missing = TabularEditorAdapter(binary="/nonexistent/TabularEditor.exe")
+        assert missing.version == "unknown"
+
+        fake_bin = tmp_path / "fake_te.sh"
+        fake_bin.write_text("#!/bin/sh\necho 'Tabular Editor 2.29.0'\n", encoding="utf-8")
+        fake_bin.chmod(0o755)
+        probed = TabularEditorAdapter(binary=str(fake_bin))
+        assert probed.version == "2.29.0"
 
     def test_apply_model_spec_without_subprocess(self, tmp_path) -> None:
         # The skeleton mode is opt-in and says it did not write anything.

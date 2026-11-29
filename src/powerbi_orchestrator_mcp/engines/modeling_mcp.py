@@ -45,7 +45,10 @@ from powerbi_orchestrator_mcp.orchestrator.context import (
     Target,
 )
 
-DEFAULT_PINNED_VERSION = "1.0.0"
+# Latest Power BI Authoring MCP Server npm release (1.0.1, Nov 2026).
+# Note: Microsoft dropped macOS from the local npm package in 1.0.1; on
+# macOS use the hosted Fabric endpoint (https://api.fabric.microsoft.com/v1/mcp/powerbi/authoring).
+DEFAULT_PINNED_VERSION = "1.0.1"
 
 # The executable the package installs. Its presence on PATH is what
 # tells the orchestrator the engine is installed.

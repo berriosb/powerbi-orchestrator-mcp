@@ -879,7 +879,43 @@ class TabularEditorAdapter(JsonRpcSubprocessEngine):
 
     @property
     def version(self) -> str:
-        return "stub-0.1.0"  # real version would come from `TabularEditor --version`
+        """Return the Tabular Editor binary version, probed lazily when available.
+
+        In ``skeleton`` mode (no external binary invoked) returns
+        ``"skeleton-0.1.0"``. In ``subprocess`` mode, probes the binary once
+        via ``--version`` and caches the parsed version string, falling back to
+        ``"unknown"`` when the binary is absent or does not report a version.
+        """
+        if self._mode == "skeleton":
+            return "skeleton-0.1.0"
+        cached = getattr(self, "_cached_version", None)
+        if isinstance(cached, str):
+            return cached
+        detected = self._probe_binary_version()
+        self._cached_version = detected
+        return detected
+
+    def _probe_binary_version(self) -> str:
+        if not self._binary_present():
+            return "unknown"
+        import re as _re
+        import subprocess as _subprocess
+
+        try:
+            proc = _subprocess.run(  # noqa: S603 - fixed binary + flag
+                [self._binary, "--version"],
+                capture_output=True,
+                text=True,
+                timeout=5,
+                check=False,
+            )
+            combined = f"{proc.stdout}\n{proc.stderr}"
+            match = _re.search(r"\b(\d+\.\d+(?:\.\d+){0,2})\b", combined)
+            if match:
+                return match.group(1)
+        except Exception:  # noqa: BLE001 - best-effort diagnostic probe
+            pass
+        return "unknown"
 
     def is_available(self) -> bool:
         if self._mode == "skeleton":

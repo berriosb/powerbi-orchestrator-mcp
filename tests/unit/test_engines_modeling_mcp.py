@@ -64,7 +64,7 @@ class TestProperties:
         assert _engine().version == "1.0.0"
 
     def test_default_pinned_version_constant(self) -> None:
-        assert DEFAULT_PINNED_VERSION == "1.0.0"
+        assert DEFAULT_PINNED_VERSION == "1.0.1"
 
 
 class TestConnect:

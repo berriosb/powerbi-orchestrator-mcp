@@ -24,13 +24,13 @@
 # ---------------------------------------------------------------------------
 # Stage 1 — builder
 # ---------------------------------------------------------------------------
-FROM python:3.11-slim AS builder
+FROM python:3.13-slim AS builder
 
 # The uv version has to be able to read the lock file. The lock is on
 # revision 5, which needs a recent uv; the old 0.4.18 pin could not read
 # it, which is why the dependency list used to be spelled out by hand
 # here instead.
-COPY --from=ghcr.io/astral-sh/uv:0.13.1 /uv /uvx /usr/local/bin/
+COPY --from=ghcr.io/astral-sh/uv:0.13.9 /uv /uvx /usr/local/bin/
 
 ENV UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy \
@@ -53,7 +53,7 @@ RUN uv sync --locked --no-dev --no-editable
 # ---------------------------------------------------------------------------
 # Stage 2 — runtime
 # ---------------------------------------------------------------------------
-FROM python:3.11-slim AS runtime
+FROM python:3.13-slim AS runtime
 
 # Non-root user for security (defence in depth — the orchestrator can
 # read filesystem + call APIs).
