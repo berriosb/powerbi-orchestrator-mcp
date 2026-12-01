@@ -361,6 +361,8 @@ class TestRefactorDelegatesToEngine:
 
 class TestTabularEditorAdapterSkeleton:
     def test_name_and_version(self, tmp_path) -> None:
+        import sys
+
         skeleton = TabularEditorAdapter(mode="skeleton")
         assert skeleton.name == "te"
         assert skeleton.version == "skeleton-0.1.0"
@@ -368,9 +370,13 @@ class TestTabularEditorAdapterSkeleton:
         missing = TabularEditorAdapter(binary="/nonexistent/TabularEditor.exe")
         assert missing.version == "unknown"
 
-        fake_bin = tmp_path / "fake_te.sh"
-        fake_bin.write_text("#!/bin/sh\necho 'Tabular Editor 2.29.0'\n", encoding="utf-8")
-        fake_bin.chmod(0o755)
+        if sys.platform == "win32":
+            fake_bin = tmp_path / "fake_te.cmd"
+            fake_bin.write_text("@echo off\necho Tabular Editor 2.29.0\n", encoding="utf-8")
+        else:
+            fake_bin = tmp_path / "fake_te.sh"
+            fake_bin.write_text("#!/bin/sh\necho 'Tabular Editor 2.29.0'\n", encoding="utf-8")
+            fake_bin.chmod(0o755)
         probed = TabularEditorAdapter(binary=str(fake_bin))
         assert probed.version == "2.29.0"
 

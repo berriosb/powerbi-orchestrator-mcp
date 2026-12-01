@@ -113,20 +113,29 @@ jobs:
           name: dist
           path: .
 
+      - name: Check TestPyPI token availability
+        id: test_pypi_auth
+        env:
+          TOKEN: ${{ secrets.TEST_PYPI_API_TOKEN }}
+        shell: bash
+        run: |
+          if [ -n "$TOKEN" ]; then
+            echo "has_token=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_token=false" >> "$GITHUB_OUTPUT"
+            echo "TEST_PYPI_API_TOKEN not configured; skipping TestPyPI publish."
+          fi
+
       - name: Publish to TestPyPI (token fallback)
-        if: ${{ secrets.TEST_PYPI_API_TOKEN != '' }}
+        if: steps.test_pypi_auth.outputs.has_token == 'true'
         uses: pypa/gh-action-pypi-publish@release/v1
         with:
           repository-url: https://test.pypi.org/legacy/
           password: ${{ secrets.TEST_PYPI_API_TOKEN }}
           skip-existing: true
 
-      - name: Notice when TestPyPI is skipped
-        if: ${{ secrets.TEST_PYPI_API_TOKEN == '' }}
-        run: echo "TEST_PYPI_API_TOKEN not configured; skipping TestPyPI publish."
-
       - name: Smoke install from TestPyPI
-        if: ${{ secrets.TEST_PYPI_API_TOKEN != '' }}
+        if: steps.test_pypi_auth.outputs.has_token == 'true'
         shell: bash
         run: |
           VERSION="${{ github.ref_name }}"
@@ -166,14 +175,26 @@ jobs:
           name: dist
           path: .
 
+      - name: Select PyPI auth mode (OIDC vs API token)
+        id: pypi_auth
+        env:
+          TOKEN: ${{ secrets.PYPI_API_TOKEN }}
+        shell: bash
+        run: |
+          if [ -n "$TOKEN" ]; then
+            echo "mode=token" >> "$GITHUB_OUTPUT"
+          else
+            echo "mode=oidc" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Publish to PyPI (OIDC Trusted Publishing)
-        if: ${{ secrets.PYPI_API_TOKEN == '' }}
+        if: steps.pypi_auth.outputs.mode == 'oidc'
         uses: pypa/gh-action-pypi-publish@release/v1
         with:
           skip-existing: true
 
       - name: Publish to PyPI (API token fallback)
-        if: ${{ secrets.PYPI_API_TOKEN != '' }}
+        if: steps.pypi_auth.outputs.mode == 'token'
         uses: pypa/gh-action-pypi-publish@release/v1
         with:
           password: ${{ secrets.PYPI_API_TOKEN }}

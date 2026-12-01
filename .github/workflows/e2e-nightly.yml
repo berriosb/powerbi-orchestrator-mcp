@@ -85,11 +85,11 @@ jobs:
             -o te.zip \
             "https://github.com/TabularEditor/TabularEditor/releases/download/${TE_VERSION}/TabularEditor.Portable.zip"
           echo "${TE_SHA256}  te.zip" | sha256sum --check -
-          unzip -o -q te.zip -d te-dist
-          install -m 755 te-dist/TabularEditor.exe "${{ runner.temp }}/te.exe"
-          echo "TE_PATH=${{ runner.temp }}/te.exe" >> "$GITHUB_ENV"
+          rm -rf "${{ runner.temp }}/te-dist"
+          python -m zipfile -e te.zip "${{ runner.temp }}/te-dist"
+          chmod 755 "${{ runner.temp }}/te-dist/TabularEditor.exe"
+          echo "TE_PATH=${{ runner.temp }}/te-dist/TabularEditor.exe" >> "$GITHUB_ENV"
           rm -f te.zip
-          rm -rf te-dist
 
       - name: Report engine availability
         # `shell: bash` is not optional here: without it this step runs
