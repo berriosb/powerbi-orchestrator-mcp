@@ -5,7 +5,7 @@ from __future__ import annotations
 import time
 from typing import Any
 
-from mcp.server.fastmcp import Context
+from mcp.server.mcpserver import Context
 from pydantic import BaseModel, Field
 
 # ---------------------------------------------------------------------------
@@ -75,7 +75,7 @@ class ElicitationRateLimitError(Exception):
 
 
 async def elicit(
-    ctx: Context[Any, Any, Any],
+    ctx: Context[Any, Any],
     request: ElicitationRequest,
     *,
     bypass_rate_limit: bool = False,

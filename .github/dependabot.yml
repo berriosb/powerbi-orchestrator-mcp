@@ -3,8 +3,8 @@
 
 version: 2
 updates:
-  # Runtime + dev dependencies tracked in pyproject.toml.
-  - package-ecosystem: "pip"
+  # Runtime + dev dependencies tracked in pyproject.toml and uv.lock.
+  - package-ecosystem: "uv"
     directory: "/"
     schedule:
       interval: "weekly"
@@ -21,6 +21,8 @@ updates:
           - "pyyaml"
           - "rich"
           - "pyjwt*"
+          - "openpyxl"
+          - "reportlab"
       dev-deps:
         patterns:
           - "pytest*"
@@ -35,12 +37,21 @@ updates:
         update-types: ["version-update:semver-major"]
       - dependency-name: "mcp*"
         update-types: ["version-update:semver-major"]
-        versions: [">= 2.0.0"]
+        versions: [">= 3.0.0"]
     # Limit to 5 open PRs at a time to avoid PR pile-up.
     open-pull-requests-limit: 5
     # Auto-merge patch updates; let a human review minor/major.
     # (Disabled by default — uncomment to enable auto-merge.)
     # automerge: true
+
+  # Container base images and uv binary pins in Dockerfile.
+  - package-ecosystem: "docker"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "08:00"
+    open-pull-requests-limit: 3
 
   # GitHub Actions workflows (lint + test + Dependabot itself).
   - package-ecosystem: "github-actions"

@@ -347,7 +347,6 @@ class TestAllowedHosts:
         from powerbi_orchestrator_mcp.orchestrator.server import (
             _apply_transport_security,
         )
-        from powerbi_orchestrator_mcp.orchestrator.server import mcp as _mcp
 
         cfg = HttpConfig(
             host="0.0.0.0",
@@ -355,9 +354,8 @@ class TestAllowedHosts:
             entra_tenant_id="abc-123",
             entra_audience="api://test",
         )
-        _apply_transport_security(cfg)
+        security = _apply_transport_security(cfg)
 
-        security = _mcp.settings.transport_security
         assert security is not None
         # The protection stays on.
         assert security.enable_dns_rebinding_protection is True
@@ -365,12 +363,12 @@ class TestAllowedHosts:
         assert "0.0.0.0:*" in security.allowed_hosts
         assert "127.0.0.1:*" in security.allowed_hosts
         assert "http://0.0.0.0:*" in security.allowed_origins
+        assert "https://0.0.0.0:*" in security.allowed_origins
 
     def test_explicit_allowed_host_is_added(self) -> None:
         from powerbi_orchestrator_mcp.orchestrator.server import (
             _apply_transport_security,
         )
-        from powerbi_orchestrator_mcp.orchestrator.server import mcp as _mcp
 
         cfg = HttpConfig(
             host="127.0.0.1",
@@ -379,11 +377,12 @@ class TestAllowedHosts:
             entra_audience="api://test",
             allowed_hosts=("pbi.internal:8000",),
         )
-        _apply_transport_security(cfg)
+        security = _apply_transport_security(cfg)
 
-        security = _mcp.settings.transport_security
         assert security is not None
         assert "pbi.internal:8000" in security.allowed_hosts
+        assert "http://pbi.internal:8000" in security.allowed_origins
+        assert "https://pbi.internal:8000" in security.allowed_origins
 
 
 class TestParseTransportArgs:
@@ -540,9 +539,14 @@ class TestEntraAuthMiddleware:
     async def test_middleware_passes_authenticated_http(self) -> None:
         called = False
 
+        from powerbi_orchestrator_mcp.orchestrator.transport import get_current_user
+
+        seen_user: dict[str, object] | None = None
+
         async def inner_app(scope: Scope, receive: Receive, send: Send) -> None:
-            nonlocal called
+            nonlocal called, seen_user
             called = True
+            seen_user = get_current_user()
             await send({"type": "http.response.start", "status": 200, "headers": []})
             await send({"type": "http.response.body", "body": b"OK"})
 
@@ -572,7 +576,5 @@ class TestEntraAuthMiddleware:
         assert len(messages) == 2
         assert messages[0]["status"] == 200
         assert scope.get("entra_claims") == {"sub": "user-123"}
-
-        from powerbi_orchestrator_mcp.orchestrator.transport import get_current_user
-
-        assert get_current_user() == {"sub": "user-123"}
+        assert seen_user == {"sub": "user-123"}
+        assert get_current_user() is None

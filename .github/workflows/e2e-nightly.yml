@@ -70,10 +70,10 @@ jobs:
         # natively runs on every platform and needs no external binary.
         if: runner.os == 'Windows'
         env:
-          TE_VERSION: '2.20.0'
-          # SHA256 of TabularEditor.Portable.zip, published in the
-          # upstream release notes for 2.20.0.
-          TE_SHA256: 'f85e5dc765e5f0664a1518023547115d4046cbbf7e9d37682975844c1bbd9e3c'
+          TE_VERSION: '2.29.0'
+          # SHA256 of TabularEditor.Portable.zip from the official GitHub
+          # release asset digest for TabularEditor/TabularEditor 2.29.0.
+          TE_SHA256: 'c0d3a7abda4572baaf3aeedf9cb342ce7ad4d9840e6438d6b13df02267d308a4'
         shell: bash
         run: |
           if [[ "$TE_SHA256" == PLACEHOLDER_* ]]; then
@@ -85,11 +85,11 @@ jobs:
             -o te.zip \
             "https://github.com/TabularEditor/TabularEditor/releases/download/${TE_VERSION}/TabularEditor.Portable.zip"
           echo "${TE_SHA256}  te.zip" | sha256sum --check -
-          unzip -o -q te.zip -d te-dist
-          install -m 755 te-dist/TabularEditor.exe "${{ runner.temp }}/te.exe"
-          echo "TE_PATH=${{ runner.temp }}/te.exe" >> "$GITHUB_ENV"
+          rm -rf "${{ runner.temp }}/te-dist"
+          python -m zipfile -e te.zip "${{ runner.temp }}/te-dist"
+          chmod 755 "${{ runner.temp }}/te-dist/TabularEditor.exe"
+          echo "TE_PATH=${{ runner.temp }}/te-dist/TabularEditor.exe" >> "$GITHUB_ENV"
           rm -f te.zip
-          rm -rf te-dist
 
       - name: Report engine availability
         # `shell: bash` is not optional here: without it this step runs

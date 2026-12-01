@@ -30,8 +30,8 @@ jobs:
     strategy:
       fail-fast: true
       matrix:
-        # CI matrix: Python 3.11 + 3.12 + 3.13 across Linux/macOS.
-        python-version: ["3.11", "3.12", "3.13"]
+        # CI matrix: Python 3.11 + 3.12 + 3.13 + 3.14 across Linux/macOS.
+        python-version: ["3.11", "3.12", "3.13", "3.14"]
         os: [ubuntu-latest, macos-latest]
 
     steps:
@@ -69,7 +69,7 @@ jobs:
           pip-audit --strict --skip-editable .
 
       - name: The lock file is current
-        if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.11'
+        if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.13'
         run: |
           # uv.lock pins the dependency graph the Docker image and the
           # dev environment resolve against. It rotted once — the
@@ -90,16 +90,18 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Python 3.11/3.12/3.13 on Linux/macOS, plus 3.11 on Windows
-        # (Windows CI minutes are expensive; 3.11 covers the matrix).
-        python-version: ["3.11", "3.12", "3.13"]
+        # Python 3.11/3.12/3.13/3.14 on Linux/macOS, plus 3.11 on Windows
+        # (Windows CI minutes are expensive; 3.11 covers the required check).
+        python-version: ["3.11", "3.12", "3.13", "3.14"]
         os: [ubuntu-latest, macos-latest, windows-latest]
         exclude:
-          # Reduce Windows matrix to Python 3.11 only.
+          # Reduce Windows matrix to Python 3.11 only (matches main branch protection).
           - os: windows-latest
             python-version: "3.12"
           - os: windows-latest
             python-version: "3.13"
+          - os: windows-latest
+            python-version: "3.14"
 
     steps:
       - uses: actions/checkout@v7
@@ -160,7 +162,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.11", "3.12"]
+        python-version: ["3.11", "3.12", "3.14"]
         os: [ubuntu-latest, macos-latest]
 
     steps:

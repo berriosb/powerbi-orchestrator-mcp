@@ -89,6 +89,12 @@ class TestReadmeMatchesTheTools:
         names = {name for name, _ in _readme_calls()}
         assert names <= _tool_names()
 
+    def test_every_registered_tool_is_documented_in_readme(self) -> None:
+        """Every registered MCP tool must be mentioned in the README catalog."""
+        text = README.read_text(encoding="utf-8")
+        missing = sorted(name for name in _tool_names() if f"`{name}`" not in text)
+        assert not missing, f"registered tools missing from README.md: {missing}"
+
 
 @pytest.mark.parametrize(
     "name",

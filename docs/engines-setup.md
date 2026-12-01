@@ -24,9 +24,15 @@ falls back or elicits a remediation hint — it doesn't crash the server.
 |--------|-------|----|----|----------|----------------|
 | `python_report` (built-in) | Report | Win/Mac/Linux | (built into orchestrator) | Direct file I/O | ✅ always available |
 | `python_modeling` (built-in) | Modeling | Win/Mac/Linux | (built into orchestrator) | Direct file I/O | ✅ always available |
-| `powerbi-modeling-mcp` | Modeling | Win/Mac/Linux | `npx @microsoft/powerbi-modeling-mcp` | **MCP over stdio** (JSON-RPC 2.0) | ✅ recommended |
+| `powerbi-modeling-mcp` (Power BI Authoring MCP 1.0.1) | Modeling | Win/Linux local · Hosted Fabric for macOS | `npx @microsoft/powerbi-modeling-mcp@1.0.1` | **MCP over stdio** (JSON-RPC 2.0) | ✅ recommended |
 | `superbi-mcp` | Report | Windows primarily | `npx superbi-mcp` | **MCP over stdio** (JSON-RPC 2.0) | ✅ wired |
-| `te` (Tabular Editor 2) | BPA | Windows | [Tabular Editor releases](https://github.com/TabularEditor/TabularEditor/releases) | CLI subprocess (no MCP) | ✅ for the BPA check |
+| `te` (Tabular Editor 2, e.g. 2.29.0) | BPA | Windows | [Tabular Editor releases](https://github.com/TabularEditor/TabularEditor/releases) | CLI subprocess (no MCP) | ✅ for the BPA check |
+
+**Note on macOS & `powerbi-modeling-mcp`:** Starting with `1.0.1`, Microsoft
+dropped macOS from the local npm package and recommends the hosted Fabric
+Power BI Authoring MCP endpoint (`https://api.fabric.microsoft.com/v1/mcp/powerbi/authoring`)
+for cloud semantic models on macOS. Local PBIP/TMDL workflows on macOS continue
+to work through the built-in `python_modeling` and `python_report` engines.
 
 **Los motores que no están en la tabla no son motores del
 orquestador.** `dscmd` (DAX Studio CLI) y `pbip-validator` figuraron
@@ -76,7 +82,7 @@ async def _rpc(self, method, params, *, timeout_s=None):
 
 The orchestrator acts as a **headless MCP client** — it never exposes
 this to the upstream MCP client. From Claude Desktop's perspective,
-the orchestrator is "just" a server with 31 tools; the fact that
+the orchestrator is "just" a server with 38 tools; the fact that
 those tools internally talk to other MCP servers is invisible.
 
 ### Pattern B: Subprocess CLI wrapper (for native binaries)

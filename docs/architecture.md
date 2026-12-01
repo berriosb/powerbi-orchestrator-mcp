@@ -24,11 +24,11 @@
 │  validar entre steps y revertir atómicamente ante cualquier fallo.   │
 │                                                                       │
 │  Componentes:                                                         │
-│    • server.py        — FastMCP entrypoint, registra tools           │
+│    • server.py + server_modules/ — MCPServer v2 entrypoint + tools   │
 │    • planner.py       — NL → Plan (YAML declarativo)                 │
 │    • context.py       — estado de sesión (target, engines, undo)     │
 │    • audit.py         — log HMAC-chained a SQLite                    │
-│    • tools/           — 31 tools de alto nivel                       │
+│    • tools/           — 38 tools de alto nivel                       │
 │                                                                       │
 │  NO implementa primitivas — solo delega y orquesta.                  │
 └─────┬───────────────┬───────────────┴─────────────────┬──────────────┘
@@ -244,8 +244,8 @@ Python (demasiado pesado para MVP). El protocolo es literalmente
 JSON-RPC 2.0 sobre stdio — exactamente lo que define MCP.
 
 Desde el punto de vista del cliente MCP upstream (Claude Desktop, VS Code...),
-el orquestrador aparece como un servidor "con 31 tools". El hecho de que
-esas herramientas internamente coordinan 4-5 servidores MCP adicionales
+el orquestrador aparece como un servidor "con 38 tools". El hecho de que
+esas herramientas internamente coordinan servidores MCP y motores adicionales
 es invisible.
 
 ---

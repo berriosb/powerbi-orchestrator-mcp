@@ -118,16 +118,17 @@ We aim to:
 
 ### Limits of these controls, stated so nobody assumes more
 
-- The rate limiter and the circuit breaker are **per `FabricClient`
-  instance**, not per tenant: a tool that builds its own client gets
-  its own bucket, and the bucket dies with the call. They protect
-  against a burst inside one call, not against the fleet.
-- The elicitation is used by `apply_plan(confirm_each_step=True)`. No
-  other write tool elicits on its own; they are made safe by their
-  `dry_run` default and their scope.
-- The audit log covers the 20 state-changing tools. A call refused by
-  the scope check leaves no row, and `plan_change` — which writes to
-  the plan store — is not audited.
+- The rate limiter and the circuit breaker are **shared per credential
+  scope `(mode, tenant_id, client_id)` within a single process**, not
+  distributed across replicas. They protect a single deployment against
+  bursts across concurrent tool calls, not a multi-replica fleet.
+- The elicitation is used by `apply_plan(confirm_each_step=True)` (and
+  for orphan execution reconciliation). No other write tool elicits on
+  its own; they are made safe by their `dry_run` default and their scope.
+- The audit log covers all **25 audited tools** (all state-changing tools
+  plus `connect_target`, `plan_change`, `execute_dax_query`,
+  `generate_data_dictionary`, and `screenshot_report_pages`). A call
+  refused by the scope check before entering the tool body leaves no row.
 - The audit log records **who** acted, in a column of its own. The
   bound principal over HTTP; the OS user the process runs as over
   stdio, marked with a `local:` prefix. The column is part of the
@@ -139,11 +140,12 @@ We aim to:
   the caller's scopes say. `PBI_READONLY=1`, or `--readonly` on the
   command line. It is a property of the deployment, not of the caller:
   a `Tools.Admin` principal is refused too.
-- The **deployment's configuration is reported** at startup and through
-  `powerbi_health`: whether the read boundary is on, where the
-  workspace root is, whether the transport makes the per-tool scopes
-  mean anything, whether the audit log is fail-closed, and whether the
-  orchestrator home is writable. A deployment that turned the read
+- The **deployment's configuration is reported** at startup, via the
+  `powerbi://health/readiness` MCP resource, via `GET /readyz` in HTTP
+  mode, and through `powerbi_health`: whether the read boundary is on,
+  where the workspace root is, whether the transport makes the per-tool
+  scopes mean anything, whether the audit log is fail-closed, and whether
+  the orchestrator home is writable. A deployment that turned the read
   boundary off says so.
 
 ### Out-of-scope
@@ -167,35 +169,35 @@ We aim to:
 | HMAC-chained audit log (tamper-evident) | `orchestrator/audit.py` |
 | Actor recorded per audit entry (`principal` column, in the chain) | `orchestrator/audit.py`, `orchestrator/audit_guard.py` |
 | Read-only server mode (`PBI_READONLY=1` / `--readonly`) | `orchestrator/authorization.py` |
-| Production-readiness findings at startup and in `powerbi_health` | `orchestrator/readiness.py` |
+| Production-readiness findings at startup, `/readyz`, resource, and `powerbi_health` | `orchestrator/readiness.py` |
 | Unambiguous field encoding in the chain hash | `orchestrator/audit.py` |
 | Signed chain anchor (truncation cannot be covered up) | `orchestrator/audit.py` |
 | Truncation detection via out-of-DB chain anchor | `orchestrator/audit.py` |
 | Owner-only permissions on plan/session/audit stores (POSIX hosts) | `orchestrator/paths.py` |
 | PII / token redaction in audit log (by pattern and by key) | `cloud/audit_cloud.py` (wired via `orchestrator/audit_guard.py`) |
-| Audit coverage for state-changing tools (20 of them) | `orchestrator/audit_guard.py` |
+| Audit coverage for 25 state-changing and high-impact tools | `orchestrator/audit_guard.py` |
 | Elicitation before each plan step (`apply_plan(confirm_each_step=True)`) | `orchestrator/elicitation.py` |
 | Write-path containment (`PBI_WORKSPACE_ROOT`) | `validation/path_safety.py` |
-| Output paths of the tools that write files | `validation/path_safety.py`, `tools/` |
+| Output path validation for file-writing tools | `validation/path_safety.py`, `tools/` |
 | Read-path containment (same root, explicit opt-out) | `validation/path_safety.py` |
 | Per-tool scope enforcement (HTTP transport) | `orchestrator/authorization.py` |
-| Output paths of the tools that produce files | `validation/path_safety.py`, `tools/` |
+| Explicit MCP `ToolAnnotations` on all 38 tools | `orchestrator/server_modules/annotations.py` |
 | Read containment at the single choke point (`gather_pbip_metadata`) | `validation/model_metadata.py` |
 | Write containment of the plan target, before the engine gets it | `orchestrator/step_executor.py` |
 | Snapshots in the orchestrator home, owner-only, atomic | `engines/te_adapter.py`, `orchestrator/paths.py` |
 | Impersonation requires write access | `orchestrator/authorization.py` |
 | Scope check on every tool | `orchestrator/authorization.py`, `orchestrator/server.py` |
 | `Tools.Admin` required for release and labelling operations | `orchestrator/authorization.py` |
-| HTTP session bound to the calling credential | `orchestrator/transport.py` |
-| Host allowlist for the HTTP transport (DNS-rebinding protection) | `orchestrator/transport.py`, `orchestrator/server.py` |
+| HTTP session bound to the calling credential (non-blocking JWKS validation) | `orchestrator/transport.py` |
+| Host + HTTP/HTTPS Origin allowlist (DNS-rebinding protection) | `orchestrator/transport.py`, `orchestrator/server.py` |
 | REST path identifier validation | `cloud/fabric_client.py` |
 | TMDL identifier validation before rendering a role | `tools/setup_rls_and_roles.py` |
 | Plan ownership (object-level authorization) | `orchestrator/plan_store.py` |
 | Symlink refusal when reading repo files | `tools/sync_git_to_workspace.py` |
 | Opt-in, owner-only plugin loading | `plugins.py` |
 | `dry_run=True` default on cloud write tools | `tools/deploy_to_workspace.py`, `tools/run_refresh.py` |
-| Row cap on DAX results (`max_rows`) | `orchestrator/server.py` |
-| Atomic file writes (temp + rename) | `tools/edit_report_visual.py`, `tools/edit_report_visual.py` |
+| Row cap on DAX results (`max_rows`) | `orchestrator/server_modules/cloud.py` |
+| Atomic file writes (temp + rename) | `tools/edit_report_visual.py`, `tools/create_semantic_model_from_schema.py` |
 | Cross-engine rollback, with the outcome reported | `orchestrator/rollback.py` |
 
 ### Not implemented
@@ -305,7 +307,7 @@ ACLs instead.
 ## Dependencies
 
 We pin all dependencies in `pyproject.toml` with upper bounds
-(e.g. `mcp[cli]>=1.0.0,<2.0.0`) so a breaking change upstream can't
+(e.g. `mcp[cli]>=2.0.0,<3.0.0`) so a breaking change upstream can't
 silently land, and `uv.lock` pins exact versions for reproducible installs.
 
 Automated supply-chain monitoring:

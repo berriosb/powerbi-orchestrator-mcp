@@ -79,14 +79,13 @@ def _validate(header: str | None) -> dict[str, object]:
 
 
 def _build_client() -> TestClient:
-    """Build a FastMCP app wrapped in the orchestrator's auth middleware."""
-    from mcp.server.fastmcp import FastMCP
-
-    # Imported lazily: the SDK's test client emits a deprecation notice on
-    # import that is not actionable from this project's dependency set.
+    """Build an MCPServer app wrapped in the orchestrator's auth middleware."""
+    from mcp.server.mcpserver import MCPServer
     from starlette.testclient import TestClient
 
-    app = FastMCP("identity-test")
+    from powerbi_orchestrator_mcp.orchestrator.transport import bind_request_auth_middleware
+
+    app = MCPServer("identity-test", middleware=[bind_request_auth_middleware])
 
     @app.tool()
     def whoami() -> str:

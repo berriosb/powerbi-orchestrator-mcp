@@ -35,7 +35,8 @@ concurrency:
 
 permissions:
   contents: write        # create GitHub Release, push tag-driven commits
-  id-token: write        # trusted publishing (OIDC) — alternative to API token
+  id-token: write        # trusted publishing (OIDC) for PyPI / TestPyPI
+  packages: write        # publish container image to ghcr.io
 
 jobs:
   # -------------------------------------------------------------------------
@@ -47,7 +48,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest]
-        python-version: ['3.12']
+        python-version: ['3.13']
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -112,27 +113,31 @@ jobs:
           name: dist
           path: .
 
-      - name: Publish to TestPyPI
+      - name: Check TestPyPI token availability
+        id: test_pypi_auth
         env:
-          TWINE_USERNAME: __token__
-          TWINE_PASSWORD: ${{ secrets.TEST_PYPI_API_TOKEN }}
-        run: |
-          if [ -z "$TWINE_PASSWORD" ]; then
-            echo "TEST_PYPI_API_TOKEN not configured; skipping TestPyPI publish."
-            exit 0
-          fi
-          python -m pip install --upgrade twine
-          python -m twine upload --repository-url https://test.pypi.org/legacy/ --skip-existing dist/*.whl dist/*.tar.gz
-
-      - name: Smoke install from TestPyPI
-        env:
-          TWINE_PASSWORD: ${{ secrets.TEST_PYPI_API_TOKEN }}
+          TOKEN: ${{ secrets.TEST_PYPI_API_TOKEN }}
         shell: bash
         run: |
-          if [ -z "$TWINE_PASSWORD" ]; then
-            echo "TEST_PYPI_API_TOKEN not configured; skipping TestPyPI smoke install."
-            exit 0
+          if [ -n "$TOKEN" ]; then
+            echo "has_token=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_token=false" >> "$GITHUB_OUTPUT"
+            echo "TEST_PYPI_API_TOKEN not configured; skipping TestPyPI publish."
           fi
+
+      - name: Publish to TestPyPI (token fallback)
+        if: steps.test_pypi_auth.outputs.has_token == 'true'
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          repository-url: https://test.pypi.org/legacy/
+          password: ${{ secrets.TEST_PYPI_API_TOKEN }}
+          skip-existing: true
+
+      - name: Smoke install from TestPyPI
+        if: steps.test_pypi_auth.outputs.has_token == 'true'
+        shell: bash
+        run: |
           VERSION="${{ github.ref_name }}"
           if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ -n "${{ inputs.version }}" ]; then
             VERSION="${{ inputs.version }}"
@@ -151,6 +156,8 @@ jobs:
   # -------------------------------------------------------------------------
   # 3. Production PyPI publish. Requires approval on `pypi-production`
   #    environment (set up in repo settings > Environments).
+  #    Uses OIDC Trusted Publishing when PYPI_API_TOKEN is absent, or falls
+  #    back to PYPI_API_TOKEN when configured.
   # -------------------------------------------------------------------------
   pypi:
     name: pypi (production)
@@ -168,13 +175,30 @@ jobs:
           name: dist
           path: .
 
-      - name: Publish to PyPI
+      - name: Select PyPI auth mode (OIDC vs API token)
+        id: pypi_auth
         env:
-          TWINE_USERNAME: __token__
-          TWINE_PASSWORD: ${{ secrets.PYPI_API_TOKEN }}
+          TOKEN: ${{ secrets.PYPI_API_TOKEN }}
+        shell: bash
         run: |
-          python -m pip install --upgrade twine
-          python -m twine upload --skip-existing dist/*.whl dist/*.tar.gz
+          if [ -n "$TOKEN" ]; then
+            echo "mode=token" >> "$GITHUB_OUTPUT"
+          else
+            echo "mode=oidc" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Publish to PyPI (OIDC Trusted Publishing)
+        if: steps.pypi_auth.outputs.mode == 'oidc'
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          skip-existing: true
+
+      - name: Publish to PyPI (API token fallback)
+        if: steps.pypi_auth.outputs.mode == 'token'
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          password: ${{ secrets.PYPI_API_TOKEN }}
+          skip-existing: true
 
       - name: Verify on PyPI
         shell: bash
@@ -191,7 +215,47 @@ jobs:
             | python -c "import json,sys; d=json.load(sys.stdin); assert d['info']['version']=='${VERSION}', 'version mismatch'; print('verified version:', d['info']['version'])"
 
   # -------------------------------------------------------------------------
-  # 4. Create GitHub Release with attached artifacts + release notes from
+  # 4. Publish container image to GitHub Container Registry (GHCR).
+  # -------------------------------------------------------------------------
+  docker-ghcr:
+    name: publish image (GHCR)
+    needs: pypi
+    if: success()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Resolve image tags
+        id: meta
+        shell: bash
+        run: |
+          VERSION="${{ github.ref_name }}"
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ -n "${{ inputs.version }}" ]; then
+            VERSION="${{ inputs.version }}"
+          fi
+          VERSION="${VERSION#v}"
+          IMAGE="ghcr.io/$(echo '${{ github.repository }}' | tr '[:upper:]' '[:lower:]')"
+          echo "image=${IMAGE}" >> "$GITHUB_OUTPUT"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+
+      - name: Build and push image
+        run: |
+          docker build \
+            -t "${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.version }}" \
+            -t "${{ steps.meta.outputs.image }}:latest" \
+            .
+          docker push "${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.version }}"
+          docker push "${{ steps.meta.outputs.image }}:latest"
+
+  # -------------------------------------------------------------------------
+  # 5. Create GitHub Release with attached artifacts + release notes from
   #    docs/releases/RELEASE-NOTES-vX.Y.Z.md (if present in the repo).
   # -------------------------------------------------------------------------
   github-release:
